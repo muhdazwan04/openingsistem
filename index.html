@@ -173,6 +173,12 @@ button{font-family:inherit}
 .btn.red{color:var(--red);background:rgba(255,45,85,.09);box-shadow:inset 0 0 0 1px var(--red)}
 .btn.red:hover:not(:disabled){background:rgba(255,45,85,.25)}
 .btn.small{padding:10px 14px;font-size:10px}
+/* Kartu pratinjau foto referensi */
+.ref-card{display:flex;align-items:center;justify-content:center;gap:12px;margin:0 auto 12px;font-family:'Orbitron',sans-serif;font-size:11px;letter-spacing:.16em;text-align:left}
+.ref-card[hidden]{display:none}
+.ref-card img{width:56px;height:56px;object-fit:cover;border:2px solid var(--green);box-shadow:0 0 12px rgba(0,255,156,.5);clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}
+.ref-card span{display:block;color:rgba(0,240,255,.65);margin-bottom:3px}
+.ref-card b{color:var(--green);text-shadow:0 0 8px var(--green)}
 /* Tombol pendaftaran berkedip saat belum ada wajah terdaftar */
 .btn.pulse{animation:btnPulse 1.4s ease-in-out infinite}
 @keyframes btnPulse{50%{background:rgba(0,240,255,.35);text-shadow:0 0 10px var(--cyan)}}
@@ -416,6 +422,14 @@ button{font-family:inherit}
       <div class="stat"><span>CAMERA:</span><b id="statCam" class="ok">ONLINE</b></div>
     </div>
 
+    <!-- Pratinjau foto referensi yang sudah diupload -->
+    <div class="ref-card" id="refCard" hidden>
+      <img id="refThumb" alt="Foto referensi">
+      <div><span>FOTO REFERENSI</span><b>TERDAFTAR</b></div>
+    </div>
+    <!-- Input file tersembunyi: di HP akan menawarkan galeri atau kamera -->
+    <input type="file" id="fileFace" accept="image/*" hidden>
+
     <div class="meter">
       <div class="meter-head"><span>CONFIDENCE</span><b id="confVal">--%</b></div>
       <div class="meter-bar"><div id="confFill"></div></div>
@@ -425,7 +439,7 @@ button{font-family:inherit}
     <p id="msg"></p>
 
     <div class="actions">
-      <button id="btnReg" class="btn">◉ Pendaftaran Wajah</button>
+      <button id="btnReg" class="btn">🖼 Upload Foto Wajah</button>
       <button id="btnVer" class="btn green">⌖ Verifikasi</button>
     </div>
     <div class="actions sec">
@@ -782,7 +796,7 @@ function enterMain() {
   resetMeter();
   setMsg(loadStored()
     ? 'Sistem siap. Klik VERIFIKASI untuk memindai wajah.'
-    : 'Langkah 1: klik PENDAFTARAN WAJAH untuk mendaftarkan wajah Anda.', '');
+    : 'Langkah 1: klik UPLOAD FOTO WAJAH dan pilih foto wajah orang yang boleh masuk.', '');
   sfx.ready();
   clearTimeout(loopTimer);
   detectLoop();
@@ -868,18 +882,29 @@ function loadStored() {
   } catch (e) { /* data rusak / storage dinonaktifkan */ }
   return null;
 }
-function saveStored(desc) {
+function saveStored(desc, thumb) {
   try {
-    localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify({ descriptor: Array.from(desc), createdAt: Date.now() }));
+    localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify({ descriptor: Array.from(desc), thumb: thumb || null, createdAt: Date.now() }));
     return true;
   } catch (e) { return false; }
+}
+// Ambil thumbnail foto referensi (data URL kecil) untuk pratinjau
+function loadThumb() {
+  try {
+    const d = JSON.parse(localStorage.getItem(CONFIG.STORAGE_KEY));
+    return (d && d.thumb) || null;
+  } catch (e) { return null; }
 }
 function updateRegStatus() {
   const has = !!loadStored();
   const el = $('#statReg');
   el.textContent = has ? 'YES' : 'NO';
   el.className = has ? 'ok' : 'bad';
-  $('#btnReg').classList.toggle('pulse', !has); // sorot tombol pendaftaran jika belum terdaftar
+  $('#btnReg').classList.toggle('pulse', !has); // sorot tombol upload jika belum terdaftar
+  // Tampilkan pratinjau foto referensi
+  const thumb = has ? loadThumb() : null;
+  if (thumb) $('#refThumb').src = thumb;
+  $('#refCard').hidden = !thumb;
 }
 
 // Rata-rata beberapa descriptor agar lebih stabil
@@ -960,27 +985,91 @@ function distanceToConfidence(d) {
 /* ==========================================================
    AKSI: REGISTRASI
    ========================================================== */
-async function onRegister() {
-  if (busy || !camReady) return;
+// Muat gambar dari URL objek
+function loadImage(url) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => res(img);
+    img.onerror = () => rej(new Error('Gambar tidak bisa dibuka'));
+    img.src = url;
+  });
+}
+// Perkecil foto ke canvas (maks. sisi 1024px) agar hemat memori di HP
+function fitToCanvas(img, maxSide) {
+  const w0 = img.naturalWidth || img.width, h0 = img.naturalHeight || img.height;
+  const scale = Math.min(1, maxSide / Math.max(w0, h0));
+  const c = document.createElement('canvas');
+  c.width = Math.round(w0 * scale); c.height = Math.round(h0 * scale);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c;
+}
+// Potong area wajah menjadi thumbnail 96x96 untuk pratinjau
+function makeThumb(src, box) {
+  const size = Math.max(box.width, box.height) * 1.6;
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const t = document.createElement('canvas');
+  t.width = t.height = 96;
+  t.getContext('2d').drawImage(src, cx - size / 2, cy - size / 2, size, size, 0, 0, 96, 96);
+  return t.toDataURL('image/jpeg', 0.75);
+}
+
+// Dipanggil saat pengguna memilih foto wajah: ekstrak descriptor lalu simpan sebagai wajah terdaftar
+async function onPhotoSelected(ev) {
+  const file = ev.target.files && ev.target.files[0];
+  ev.target.value = ''; // agar foto yang sama bisa dipilih ulang
+  if (!file || busy) return;
   initAudio();
   resetMeter();
-  setMsg('MEMINDAI WAJAH UNTUK REGISTRASI... Tatap kamera dan jangan bergerak.', '');
-  const samples = await captureDescriptors(CONFIG.REGISTER_SAMPLES);
-  setBusy(false);
 
-  if (!samples) {
-    sfx.error();
-    setMsg('Wajah tidak terdeteksi stabil. Pastikan pencahayaan cukup dan wajah menghadap kamera.', 'warn');
-    return;
+  if (!file.type.startsWith('image/')) {
+    sfx.error(); setMsg('File harus berupa gambar (JPG / PNG).', 'warn'); return;
   }
-  if (saveStored(meanDescriptor(samples))) {
-    sfx.ready();
-    setMsg('✓ WAJAH BERHASIL DIDAFTARKAN. Klik VERIFIKASI untuk menguji.', 'ok');
-  } else {
-    sfx.error();
-    setMsg('Gagal menyimpan data (localStorage dinonaktifkan di browser ini).', 'bad');
+  if (file.size > 25 * 1024 * 1024) {
+    sfx.error(); setMsg('Ukuran foto terlalu besar (maks. 25 MB).', 'warn'); return;
   }
-  updateRegStatus();
+
+  setBusy(true);
+  setMsg('MENGANALISIS FOTO WAJAH...', '');
+  let url = null;
+  try {
+    url = URL.createObjectURL(file);
+    const canvas = fitToCanvas(await loadImage(url), 1024);
+
+    // Coba dua tingkat sensitivitas detektor agar wajah kecil di foto tetap ketemu
+    const tries = [{ inputSize: 512, scoreThreshold: 0.5 }, { inputSize: 608, scoreThreshold: 0.3 }];
+    let results = [];
+    for (const o of tries) {
+      results = await faceapi.detectAllFaces(canvas, new faceapi.TinyFaceDetectorOptions(o)).withFaceLandmarks().withFaceDescriptors();
+      if (results.length) break;
+    }
+
+    if (!results.length) {
+      sfx.error();
+      setMsg('Wajah tidak ditemukan di foto. Gunakan foto yang jelas, terang, dan wajah menghadap depan.', 'warn');
+      return;
+    }
+    // Jika ada beberapa wajah, pakai yang paling besar
+    const area = (r) => r.detection.box.width * r.detection.box.height;
+    const best = results.reduce((a, b) => (area(b) > area(a) ? b : a));
+
+    if (saveStored(best.descriptor, makeThumb(canvas, best.detection.box))) {
+      sfx.ready();
+      setMsg(results.length > 1
+        ? '✓ FOTO TERDAFTAR (ada beberapa wajah, dipakai yang terbesar). Klik VERIFIKASI untuk scan.'
+        : '✓ FOTO WAJAH TERDAFTAR. Klik VERIFIKASI lalu scan wajah orang tersebut.', 'ok');
+    } else {
+      sfx.error();
+      setMsg('Gagal menyimpan data (localStorage dinonaktifkan di browser ini).', 'bad');
+    }
+  } catch (e) {
+    console.warn('Gagal memproses foto:', e);
+    sfx.error();
+    setMsg('Foto tidak bisa diproses. Coba foto lain (JPG / PNG).', 'bad');
+  } finally {
+    if (url) URL.revokeObjectURL(url);
+    setBusy(false);
+    updateRegStatus();
+  }
 }
 
 /* ==========================================================
@@ -992,7 +1081,7 @@ async function onVerify() {
   const stored = loadStored();
   if (!stored) {
     sfx.error();
-    setMsg('Belum ada wajah terdaftar. Klik DAFTARKAN WAJAH terlebih dahulu.', 'warn');
+    setMsg('Belum ada foto wajah terdaftar. Klik UPLOAD FOTO WAJAH terlebih dahulu.', 'warn');
     return;
   }
   resetMeter();
@@ -1107,7 +1196,8 @@ function stepFx() {
    ========================================================== */
 $('#btnStart').addEventListener('click', boot);       // klik = gesture pengguna -> audio & kamera boleh aktif
 $('#btnRetry').addEventListener('click', boot);
-$('#btnReg').addEventListener('click', onRegister);
+$('#btnReg').addEventListener('click', () => { if (!busy) $('#fileFace').click(); }); // buka pemilih foto
+$('#fileFace').addEventListener('change', onPhotoSelected);
 $('#btnVer').addEventListener('click', onVerify);
 $('#btnReset').addEventListener('click', resetAll);
 $('#btnResetMain').addEventListener('click', resetAll);
