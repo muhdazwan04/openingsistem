@@ -468,11 +468,13 @@ button{font-family:inherit}
    ========================================================== */
 const CONFIG = {
   // Lokasi model face-api.js. Dicoba berurutan; jika satu gagal, otomatis pindah ke sumber cadangan.
+  // CATATAN: paket npm face-api.js@0.22.2 TIDAK berisi folder weights (404), jadi model diambil dari repo GitHub.
+  // Cadangan terakhir './models/' dipakai jika Anda menaruh folder model sendiri di samping index.html.
   MODEL_URLS: [
-    'https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/weights/',
     'https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights/',
     'https://raw.githubusercontent.com/justadudewhohacks/face-api.js/master/weights/',
-    'https://justadudewhohacks.github.io/face-api.js/models/'
+    'https://justadudewhohacks.github.io/face-api.js/weights/',
+    './models/'
   ],
   // Ambang batas jarak euclidean: < 0.5 dianggap cocok
   THRESHOLD: 0.5,
