@@ -173,6 +173,33 @@ button{font-family:inherit}
 .btn.red{color:var(--red);background:rgba(255,45,85,.09);box-shadow:inset 0 0 0 1px var(--red)}
 .btn.red:hover:not(:disabled){background:rgba(255,45,85,.25)}
 .btn.small{padding:10px 14px;font-size:10px}
+/* Panel pengaturan suara */
+.voice-panel{width:min(88vw,420px);margin:12px auto 0;text-align:left;border:1px solid rgba(0,240,255,.35);background:rgba(0,22,30,.55);padding:10px 14px}
+.voice-panel summary{cursor:pointer;font-family:'Orbitron',sans-serif;font-size:11px;letter-spacing:.18em;color:var(--cyan);list-style:none}
+.voice-panel summary::-webkit-details-marker{display:none}
+.voice-panel[open] summary{margin-bottom:10px}
+.voice-panel label{display:block;font-family:'Orbitron',sans-serif;font-size:10px;letter-spacing:.18em;color:rgba(0,240,255,.7);margin-bottom:10px}
+.voice-panel select{display:block;width:100%;margin-top:4px;padding:9px;font-family:'Rajdhani',sans-serif;font-size:15px;color:var(--green);background:#031219;border:1px solid rgba(0,240,255,.5);border-radius:0}
+.voice-panel input[type=range]{display:block;width:100%;margin-top:6px;accent-color:var(--green)}
+.voice-panel .actions{margin-top:4px}
+.voice-panel .vnote{margin-top:10px;font-size:13px;line-height:1.4;color:rgba(0,240,255,.6)}
+.voice-panel [hidden]{display:none}
+/* Kolom teks wajib */
+.name-field{width:min(88vw,420px);margin:0 auto 12px;text-align:left}
+.name-field label{display:block;font-family:'Orbitron',sans-serif;font-size:10px;letter-spacing:.2em;color:rgba(0,240,255,.7);margin-bottom:5px}
+.name-field input{
+  width:100%;padding:12px 14px;font-family:'Rajdhani',sans-serif;font-weight:600;font-size:17px;letter-spacing:.05em;
+  color:var(--green);background:rgba(0,22,30,.7);border:1px solid rgba(0,240,255,.55);outline:none;border-radius:0;
+}
+.name-field input::placeholder{color:rgba(0,240,255,.35)}
+.name-field input:focus{border-color:var(--green);box-shadow:0 0 12px rgba(0,255,156,.4)}
+.name-field.error input{border-color:var(--red);box-shadow:0 0 12px rgba(255,45,85,.5);animation:fieldShake .4s}
+@keyframes fieldShake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.result-name{
+  font-family:'Orbitron',sans-serif;font-weight:700;font-size:clamp(18px,5.4vw,34px);letter-spacing:.08em;
+  color:#fff;text-shadow:0 0 18px currentColor;margin:4px auto 16px;max-width:90vw;word-break:break-word;
+}
+.result-name:empty{display:none}
 /* Kartu pratinjau foto referensi */
 .ref-card{display:flex;align-items:center;justify-content:center;gap:12px;margin:0 auto 12px;font-family:'Orbitron',sans-serif;font-size:11px;letter-spacing:.16em;text-align:left}
 .ref-card[hidden]{display:none}
@@ -425,7 +452,7 @@ button{font-family:inherit}
     <!-- Pratinjau foto referensi yang sudah diupload -->
     <div class="ref-card" id="refCard" hidden>
       <img id="refThumb" alt="Foto referensi">
-      <div><span>FOTO REFERENSI</span><b>TERDAFTAR</b></div>
+      <div><span>FOTO REFERENSI</span><b id="refName">TERDAFTAR</b></div>
     </div>
     <!-- Input file tersembunyi: di HP akan menawarkan galeri atau kamera -->
     <input type="file" id="fileFace" accept="image/*" hidden>
@@ -438,10 +465,31 @@ button{font-family:inherit}
 
     <p id="msg"></p>
 
+    <!-- Teks WAJIB diisi sebelum upload foto; akan ditampilkan saat ACCESS GRANTED -->
+    <div class="name-field" id="nameField">
+      <label for="regText">TEKS / NAMA (WAJIB)</label>
+      <input type="text" id="regText" maxlength="60" autocomplete="off" placeholder="Contoh: Selamat datang, Boss Azwan">
+    </div>
+
     <div class="actions">
       <button id="btnReg" class="btn">🖼 Upload Foto Wajah</button>
       <button id="btnVer" class="btn green">⌖ Verifikasi</button>
     </div>
+    <!-- Pengaturan suara pembacaan teks saat ACCESS GRANTED -->
+    <details class="voice-panel">
+      <summary>🔊 PENGATURAN SUARA</summary>
+      <label>SUARA <select id="voiceSel"></select></label>
+      <label>KELAJUAN <input type="range" id="voiceRate" min="0.5" max="1.5" step="0.05" value="0.95"></label>
+      <label>NADA <input type="range" id="voicePitch" min="0.5" max="1.5" step="0.05" value="1"></label>
+      <div class="actions">
+        <button id="btnVoiceTest" class="btn small">▶ Uji Suara</button>
+        <button id="btnVoiceFile" class="btn small green">🎙 Guna Rakaman Sendiri</button>
+        <button id="btnVoiceClear" class="btn small red" hidden>✕ Buang Rakaman</button>
+      </div>
+      <input type="file" id="fileVoice" accept="audio/*" hidden>
+      <p class="vnote" id="voiceNote"></p>
+    </details>
+
     <div class="actions sec">
       <button id="btnResetMain" class="btn small">↺ Reset</button>
       <button id="btnDel" class="btn small red">✕ Hapus Data</button>
@@ -465,6 +513,7 @@ button{font-family:inherit}
   <div class="result-inner">
     <div class="result-ring" id="resRing">✓</div>
     <h2 class="result-title glitch" id="resTitle" data-text="">&nbsp;</h2>
+    <p class="result-name" id="resName"></p>
     <p class="result-sub" id="resSub"></p>
     <p class="result-stats" id="resStats"></p>
     <button id="btnReset" class="btn big">↺ Scan Ulang</button>
@@ -882,11 +931,32 @@ function loadStored() {
   } catch (e) { /* data rusak / storage dinonaktifkan */ }
   return null;
 }
-function saveStored(desc, thumb) {
+function saveStored(desc, thumb, label) {
   try {
-    localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify({ descriptor: Array.from(desc), thumb: thumb || null, createdAt: Date.now() }));
+    localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify({ descriptor: Array.from(desc), thumb: thumb || null, label: label || '', createdAt: Date.now() }));
     return true;
   } catch (e) { return false; }
+}
+// Ambil teks/nama yang didaftarkan bersama foto
+function loadLabel() {
+  try {
+    const d = JSON.parse(localStorage.getItem(CONFIG.STORAGE_KEY));
+    return (d && d.label) || '';
+  } catch (e) { return ''; }
+}
+// Validasi: teks wajib diisi. Mengembalikan teks, atau '' jika kosong (sambil menandai kolom merah)
+function requireLabel() {
+  const input = $('#regText');
+  const val = input.value.trim();
+  const box = $('#nameField');
+  box.classList.remove('error');
+  if (!val) {
+    void box.offsetWidth; box.classList.add('error');
+    input.focus();
+    sfx.error();
+    setMsg('Teks / nama WAJIB diisi dulu sebelum upload foto wajah.', 'warn');
+  }
+  return val;
 }
 // Ambil thumbnail foto referensi (data URL kecil) untuk pratinjau
 function loadThumb() {
@@ -905,6 +975,10 @@ function updateRegStatus() {
   const thumb = has ? loadThumb() : null;
   if (thumb) $('#refThumb').src = thumb;
   $('#refCard').hidden = !thumb;
+  // Tampilkan teks terdaftar & isi kolom teks bila masih kosong
+  const lb = has ? loadLabel() : '';
+  $('#refName').textContent = lb || 'TERDAFTAR';
+  if (lb && !$('#regText').value) $('#regText').value = lb;
 }
 
 // Rata-rata beberapa descriptor agar lebih stabil
@@ -1021,6 +1095,10 @@ async function onPhotoSelected(ev) {
   initAudio();
   resetMeter();
 
+  // Teks wajib diisi (cek ulang jika kolom dikosongkan setelah memilih foto)
+  const label = requireLabel();
+  if (!label) return;
+
   if (!file.type.startsWith('image/')) {
     sfx.error(); setMsg('File harus berupa gambar (JPG / PNG).', 'warn'); return;
   }
@@ -1052,7 +1130,7 @@ async function onPhotoSelected(ev) {
     const area = (r) => r.detection.box.width * r.detection.box.height;
     const best = results.reduce((a, b) => (area(b) > area(a) ? b : a));
 
-    if (saveStored(best.descriptor, makeThumb(canvas, best.detection.box))) {
+    if (saveStored(best.descriptor, makeThumb(canvas, best.detection.box), label)) {
       sfx.ready();
       setMsg(results.length > 1
         ? '✓ FOTO TERDAFTAR (ada beberapa wajah, dipakai yang terbesar). Klik VERIFIKASI untuk scan.'
@@ -1108,12 +1186,116 @@ async function onVerify() {
 /* ==========================================================
    TAMPILAN HASIL
    ========================================================== */
+/* ==========================================================
+   SUARA PEMBACAAN TEKS (Web Speech API / rakaman sendiri)
+   ========================================================== */
+const VOICE_KEY = 'accessGranted.voice.v1';
+let voiceCfg = { voice: '', rate: 0.95, pitch: 1, audio: null, audioName: '' };
+let voices = [], currentAudio = null;
+
+function loadVoiceCfg() {
+  try { Object.assign(voiceCfg, JSON.parse(localStorage.getItem(VOICE_KEY)) || {}); } catch (e) {}
+}
+function saveVoiceCfg() {
+  try { localStorage.setItem(VOICE_KEY, JSON.stringify(voiceCfg)); return true; } catch (e) { return false; }
+}
+// Isi daftar suara; suara Melayu/Indonesia diutamakan
+function refreshVoices() {
+  if (!('speechSynthesis' in window)) return;
+  voices = speechSynthesis.getVoices();
+  const sel = $('#voiceSel');
+  sel.innerHTML = '';
+  const pri = (v) => /^(ms|id)/i.test(v.lang) ? 0 : /^en/i.test(v.lang) ? 1 : 2;
+  [...voices].sort((a, b) => pri(a) - pri(b)).forEach(v => {
+    const o = document.createElement('option');
+    o.value = v.name; o.textContent = v.name + ' (' + v.lang + ')';
+    sel.appendChild(o);
+  });
+  if (voiceCfg.voice && voices.some(v => v.name === voiceCfg.voice)) sel.value = voiceCfg.voice;
+}
+function updateVoiceNote() {
+  const has = !!voiceCfg.audio;
+  $('#btnVoiceClear').hidden = !has;
+  $('#voiceNote').textContent = has
+    ? 'Rakaman aktif: ' + voiceCfg.audioName + '. Rakaman ini dimainkan menggantikan suara komputer.'
+    : ('speechSynthesis' in window
+        ? 'Teks yang ditaip akan dibaca dengan suara peranti. Untuk suara sendiri, rakam diri anda membaca teks itu lalu pilih "Guna Rakaman Sendiri".'
+        : 'Browser ini tidak menyokong suara pembacaan. Anda boleh guna rakaman sendiri.');
+}
+function stopSpeech() {
+  try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {}
+  if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+}
+function speakTTS(text) {
+  if (!text || !('speechSynthesis' in window)) return;
+  const u = new SpeechSynthesisUtterance(text);
+  const v = voices.find(x => x.name === $('#voiceSel').value);
+  if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = 'ms-MY'; }
+  u.rate = parseFloat($('#voiceRate').value) || 0.95;
+  u.pitch = parseFloat($('#voicePitch').value) || 1;
+  speechSynthesis.speak(u);
+}
+// Baca teks: utamakan rakaman sendiri jika ada, jika tidak guna suara peranti
+function speakLabel(text) {
+  stopSpeech();
+  if (muted) return;
+  if (voiceCfg.audio) {
+    const a = new Audio(voiceCfg.audio);
+    currentAudio = a;
+    a.play().catch(() => speakTTS(text));
+    return;
+  }
+  speakTTS(text);
+}
+function initVoice() {
+  loadVoiceCfg();
+  $('#voiceRate').value = voiceCfg.rate;
+  $('#voicePitch').value = voiceCfg.pitch;
+  refreshVoices();
+  if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = refreshVoices;
+  updateVoiceNote();
+
+  $('#voiceSel').addEventListener('change', () => { voiceCfg.voice = $('#voiceSel').value; saveVoiceCfg(); });
+  $('#voiceRate').addEventListener('change', () => { voiceCfg.rate = parseFloat($('#voiceRate').value); saveVoiceCfg(); });
+  $('#voicePitch').addEventListener('change', () => { voiceCfg.pitch = parseFloat($('#voicePitch').value); saveVoiceCfg(); });
+  $('#btnVoiceTest').addEventListener('click', () => {
+    initAudio();
+    speakLabel(loadLabel() || $('#regText').value.trim() || 'Access granted. Selamat datang.');
+  });
+  $('#btnVoiceFile').addEventListener('click', () => $('#fileVoice').click());
+  $('#btnVoiceClear').addEventListener('click', () => {
+    voiceCfg.audio = null; voiceCfg.audioName = ''; saveVoiceCfg(); updateVoiceNote();
+  });
+  $('#fileVoice').addEventListener('change', (ev) => {
+    const f = ev.target.files && ev.target.files[0];
+    ev.target.value = '';
+    if (!f) return;
+    if (!f.type.startsWith('audio/')) { $('#voiceNote').textContent = 'File harus berupa audio (MP3 / M4A / WAV).'; return; }
+    if (f.size > 2 * 1024 * 1024) { $('#voiceNote').textContent = 'Rakaman terlalu besar (maks. 2 MB). Gunakan rakaman pendek.'; return; }
+    const r = new FileReader();
+    r.onload = () => {
+      const prev = { a: voiceCfg.audio, n: voiceCfg.audioName };
+      voiceCfg.audio = r.result; voiceCfg.audioName = f.name;
+      if (!saveVoiceCfg()) {
+        voiceCfg.audio = prev.a; voiceCfg.audioName = prev.n;
+        $('#voiceNote').textContent = 'Gagal menyimpan rakaman (ruang penyimpanan browser penuh).';
+        return;
+      }
+      updateVoiceNote();
+    };
+    r.onerror = () => { $('#voiceNote').textContent = 'Rakaman tidak dapat dibaca.'; };
+    r.readAsDataURL(f);
+  });
+}
+
 const resultEl = $('#result');
 function showResult(granted, conf, dist) {
   const title = granted ? '✓ ACCESS GRANTED' : '✗ ACCESS DENIED';
   const t = $('#resTitle');
   t.textContent = title; t.dataset.text = title;
   $('#resRing').textContent = granted ? '✓' : '✗';
+  // Saat GRANTED tampilkan teks/nama yang didaftarkan bersama foto
+  $('#resName').textContent = granted ? loadLabel() : '';
   $('#resSub').textContent = granted ? 'Identity Verified — Selamat Datang' : 'Wajah Tidak Cocok — Akses Ditolak';
   $('#resStats').textContent = 'CONFIDENCE: ' + conf.toFixed(1) + '%   •   DISTANCE: ' + dist.toFixed(3);
   $('#btnReset').className = 'btn big ' + (granted ? 'green' : 'red');
@@ -1125,6 +1307,7 @@ function showResult(granted, conf, dist) {
 
   if (granted) {
     sfx.granted();
+    setTimeout(() => speakLabel(loadLabel()), 900); // baca teks terdaftar selepas bunyi fanfare
     burst('granted');
     setTimeout(() => burst('granted', 0.2, 1), 350);
     setTimeout(() => burst('granted', 0.8, 1), 700);
@@ -1134,6 +1317,7 @@ function showResult(granted, conf, dist) {
   }
 }
 function hideResult() {
+  stopSpeech();
   resultEl.className = 'result';
   particles.length = 0;
 }
@@ -1196,7 +1380,9 @@ function stepFx() {
    ========================================================== */
 $('#btnStart').addEventListener('click', boot);       // klik = gesture pengguna -> audio & kamera boleh aktif
 $('#btnRetry').addEventListener('click', boot);
-$('#btnReg').addEventListener('click', () => { if (!busy) $('#fileFace').click(); }); // buka pemilih foto
+// Teks wajib diisi dulu, baru pemilih foto dibuka
+$('#btnReg').addEventListener('click', () => { if (!busy && requireLabel()) $('#fileFace').click(); });
+$('#regText').addEventListener('input', () => $('#nameField').classList.remove('error'));
 $('#fileFace').addEventListener('change', onPhotoSelected);
 $('#btnVer').addEventListener('click', onVerify);
 $('#btnReset').addEventListener('click', resetAll);
@@ -1204,10 +1390,13 @@ $('#btnResetMain').addEventListener('click', resetAll);
 $('#btnDel').addEventListener('click', () => {
   if (!confirm('Hapus data wajah yang terdaftar?')) return;
   try { localStorage.removeItem(CONFIG.STORAGE_KEY); } catch (e) {}
+  $('#regText').value = '';
   updateRegStatus();
   resetMeter();
   setMsg('Data wajah dihapus.', 'warn');
 });
+
+initVoice();
 
 // Matikan kamera saat halaman ditutup
 window.addEventListener('beforeunload', stopCamera);
