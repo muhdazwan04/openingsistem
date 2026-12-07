@@ -1256,7 +1256,9 @@ function updateVoiceNote() {
         : 'Browser ini tidak menyokong suara pembacaan. Anda boleh guna rakaman sendiri.');
 }
 let speechKeep = null, speechUnlocked = false;
+let speechSession = 0;   // setiap bacaan baharu/berhenti menaikkan nombor ini, rantai lama otomatis berhenti
 function stopSpeech() {
+  speechSession++;
   clearInterval(speechKeep); speechKeep = null;
   try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {}
   if (currentAudio) { currentAudio.pause(); currentAudio = null; }
@@ -1275,14 +1277,15 @@ function unlockSpeech() {
 ['pointerdown', 'touchstart', 'keydown'].forEach(ev =>
   document.addEventListener(ev, unlockSpeech, { once: true, passive: true }));
 // Pecah teks panjang kepada potongan pendek (browser sering memotong ucapan yang terlalu panjang)
-function chunkText(t) {
+function chunkText(t, max) {
+  max = max || 180;
   const parts = t.replace(/\s+/g, ' ').match(/[^.!?;]+[.!?;]*/g) || [t];
   const out = [];
   parts.forEach(p => {
     p = p.trim();
-    while (p.length > 180) {
-      let i = p.lastIndexOf(' ', 180);
-      if (i < 60) i = 180;
+    while (p.length > max) {
+      let i = p.lastIndexOf(' ', max);
+      if (i < 40) i = max;
       out.push(p.slice(0, i));
       p = p.slice(i).trim();
     }
@@ -1296,20 +1299,36 @@ function speakTTS(text) {
   const v = voices.find(x => x.name === $('#voiceSel').value);
   const rate = parseFloat($('#voiceRate').value) || 0.95;
   const pitch = parseFloat($('#voicePitch').value) || 1;
-  const parts = chunkText(text);
-  parts.forEach((part, i) => {
+  const parts = chunkText(text, 130);
+  const my = ++speechSession;
+  // Baca SATU potongan pada satu masa; potongan seterusnya dimulai setelah yang sebelumnya selesai.
+  // Cara ini tidak bergantung pada antrian browser (yang sering berhenti sendiri di HP / Chrome)
+  // dan tidak memakai pause/resume (yang merosakkan ucapan di Android).
+  let i = 0, tries = 0;
+  const next = () => {
+    if (my !== speechSession || muted) return;
+    if (i >= parts.length) return;                 // selesai semua
+    const part = parts[i];
     const u = new SpeechSynthesisUtterance(part);
     if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = 'ms-MY'; }
     u.rate = rate; u.pitch = pitch; u.volume = 1;
-    if (i === parts.length - 1) u.onend = u.onerror = () => { clearInterval(speechKeep); speechKeep = null; };
-    speechSynthesis.speak(u); // diantri dan dibaca berurutan
-  });
-  // Chrome desktop berhenti sendiri selepas ~15 saat: pause/resume berkala menjaga ucapan panjang
-  clearInterval(speechKeep);
-  speechKeep = setInterval(() => {
-    if (!speechSynthesis.speaking) { clearInterval(speechKeep); speechKeep = null; return; }
-    speechSynthesis.pause(); speechSynthesis.resume();
-  }, 10000);
+    let done = false;
+    const finish = (ok) => {
+      if (done) return; done = true;
+      clearTimeout(wd);
+      if (my !== speechSession) return;
+      if (ok) { i++; tries = 0; setTimeout(next, 60); }
+      else if (++tries <= 2) setTimeout(next, 200); // cuba ulang potongan yang gagal
+      else { i++; tries = 0; setTimeout(next, 60); } // langkau, terus ke potongan berikutnya
+    };
+    u.onend = () => finish(true);
+    u.onerror = (e) => { if (e && (e.error === 'interrupted' || e.error === 'canceled')) { done = true; clearTimeout(wd); return; } finish(false); };
+    // Pengawas: jika onend tidak pernah datang (bug sebahagian HP), lanjut sendiri
+    const wd = setTimeout(() => { try { speechSynthesis.cancel(); } catch (e) {} finish(true); },
+      Math.max(6000, (part.length / 8) * 1000 / rate + 4000));
+    try { speechSynthesis.speak(u); } catch (e) { finish(false); }
+  };
+  next();
 }
 // Baca teks: utamakan rakaman sendiri jika ada, jika tidak guna suara peranti
 function speakLabel(text) {
