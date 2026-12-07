@@ -187,19 +187,25 @@ button{font-family:inherit}
 /* Kolom teks wajib */
 .name-field{width:min(88vw,420px);margin:0 auto 12px;text-align:left}
 .name-field label{display:block;font-family:'Orbitron',sans-serif;font-size:10px;letter-spacing:.2em;color:rgba(0,240,255,.7);margin-bottom:5px}
-.name-field input{
+.name-field label span{float:right;color:rgba(0,255,156,.8)}
+.name-field textarea{resize:vertical;min-height:90px;max-height:240px;line-height:1.35}
+.name-field input,.name-field textarea{
   width:100%;padding:12px 14px;font-family:'Rajdhani',sans-serif;font-weight:600;font-size:17px;letter-spacing:.05em;
   color:var(--green);background:rgba(0,22,30,.7);border:1px solid rgba(0,240,255,.55);outline:none;border-radius:0;
 }
-.name-field input::placeholder{color:rgba(0,240,255,.35)}
-.name-field input:focus{border-color:var(--green);box-shadow:0 0 12px rgba(0,255,156,.4)}
-.name-field.error input{border-color:var(--red);box-shadow:0 0 12px rgba(255,45,85,.5);animation:fieldShake .4s}
+.name-field input::placeholder,.name-field textarea::placeholder{color:rgba(0,240,255,.35)}
+.name-field input:focus,.name-field textarea:focus{border-color:var(--green);box-shadow:0 0 12px rgba(0,255,156,.4)}
+.name-field.error input,.name-field.error textarea{border-color:var(--red);box-shadow:0 0 12px rgba(255,45,85,.5);animation:fieldShake .4s}
 @keyframes fieldShake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 .result-name{
   font-family:'Orbitron',sans-serif;font-weight:700;font-size:clamp(18px,5.4vw,34px);letter-spacing:.08em;
   color:#fff;text-shadow:0 0 18px currentColor;margin:4px auto 16px;max-width:90vw;word-break:break-word;
 }
 .result-name:empty{display:none}
+/* Teks panjang: kecilkan huruf, boleh digulung, kekalkan baris baru */
+.result-name{white-space:pre-wrap;max-height:34vh;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.result-name.long{font-size:clamp(13px,3.6vw,18px);letter-spacing:.03em;line-height:1.5;font-family:'Rajdhani',sans-serif;font-weight:600;text-align:left}
+.ref-card b{display:block;max-width:60vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 /* Kartu pratinjau foto referensi */
 .ref-card{display:flex;align-items:center;justify-content:center;gap:12px;margin:0 auto 12px;font-family:'Orbitron',sans-serif;font-size:11px;letter-spacing:.16em;text-align:left}
 .ref-card[hidden]{display:none}
@@ -467,8 +473,8 @@ button{font-family:inherit}
 
     <!-- Teks WAJIB diisi sebelum upload foto; akan ditampilkan saat ACCESS GRANTED -->
     <div class="name-field" id="nameField">
-      <label for="regText">TEKS / NAMA (WAJIB)</label>
-      <input type="text" id="regText" maxlength="60" autocomplete="off" placeholder="Contoh: Selamat datang, Boss Azwan">
+      <label for="regText">TEKS / NAMA (WAJIB) <span id="txtCount">0/1000</span></label>
+      <textarea id="regText" maxlength="1000" rows="4" autocomplete="off" placeholder="Contoh: Selamat datang, Boss Azwan. Tulis ucapan atau mesej panjang di sini (maks. 1000 aksara)."></textarea>
     </div>
 
     <div class="actions">
@@ -478,9 +484,16 @@ button{font-family:inherit}
     <!-- Pengaturan suara pembacaan teks saat ACCESS GRANTED -->
     <details class="voice-panel">
       <summary>🔊 PENGATURAN SUARA</summary>
+      <label>JENIS SUARA
+        <select id="voiceGender">
+          <option value="male">Lelaki (nada rendah)</option>
+          <option value="female">Perempuan</option>
+          <option value="any">Semua suara</option>
+        </select>
+      </label>
       <label>SUARA <select id="voiceSel"></select></label>
       <label>KELAJUAN <input type="range" id="voiceRate" min="0.5" max="1.5" step="0.05" value="0.95"></label>
-      <label>NADA <input type="range" id="voicePitch" min="0.5" max="1.5" step="0.05" value="1"></label>
+      <label>NADA <input type="range" id="voicePitch" min="0.3" max="1.5" step="0.05" value="0.7"></label>
       <div class="actions">
         <button id="btnVoiceTest" class="btn small">▶ Uji Suara</button>
         <button id="btnVoiceFile" class="btn small green">🎙 Guna Rakaman Sendiri</button>
@@ -516,6 +529,7 @@ button{font-family:inherit}
     <p class="result-name" id="resName"></p>
     <p class="result-sub" id="resSub"></p>
     <p class="result-stats" id="resStats"></p>
+    <button id="btnSpeak" class="btn small green" hidden>🔊 Baca Semula</button>
     <button id="btnReset" class="btn big">↺ Scan Ulang</button>
   </div>
 </div>
@@ -978,7 +992,7 @@ function updateRegStatus() {
   // Tampilkan teks terdaftar & isi kolom teks bila masih kosong
   const lb = has ? loadLabel() : '';
   $('#refName').textContent = lb || 'TERDAFTAR';
-  if (lb && !$('#regText').value) $('#regText').value = lb;
+  if (lb && !$('#regText').value) { $('#regText').value = lb; $('#txtCount').textContent = lb.length + '/1000'; }
 }
 
 // Rata-rata beberapa descriptor agar lebih stabil
@@ -1190,11 +1204,20 @@ async function onVerify() {
    SUARA PEMBACAAN TEKS (Web Speech API / rakaman sendiri)
    ========================================================== */
 const VOICE_KEY = 'accessGranted.voice.v1';
-let voiceCfg = { voice: '', rate: 0.95, pitch: 1, audio: null, audioName: '' };
+let voiceCfg = { voice: '', gender: 'male', rate: 0.95, pitch: 0.7, audio: null, audioName: '' };
+// Browser TIDAK memberitahu jantina suara, jadi ditebak dari nama suara yang dikenali
+const MALE_RE = /\b(male|man|lelaki|rizwan|osman|ardi|daniel|david|james|mark|george|alex|fred|ravi|rishi|aaron|arthur|guy|henry|ryan|thomas|jorge|diego|pablo|oliver|google uk english male)\b/i;
+const FEMALE_RE = /\b(female|woman|perempuan|yasmin|gadis|samantha|victoria|karen|zira|susan|hazel|siti|amira|fiona|moira|tessa|ava|allison|joana|damayanti|kyoko|google us english)\b/i;
+const PITCH_PRESET = { male: 0.7, female: 1.1, any: 1 };
 let voices = [], currentAudio = null;
 
 function loadVoiceCfg() {
-  try { Object.assign(voiceCfg, JSON.parse(localStorage.getItem(VOICE_KEY)) || {}); } catch (e) {}
+  try {
+    const saved = JSON.parse(localStorage.getItem(VOICE_KEY)) || {};
+    Object.assign(voiceCfg, saved);
+    // Tetapan lama (tanpa jantina) dialihkan ke suara lelaki
+    if (!saved.gender) { voiceCfg.gender = 'male'; voiceCfg.pitch = PITCH_PRESET.male; }
+  } catch (e) {}
 }
 function saveVoiceCfg() {
   try { localStorage.setItem(VOICE_KEY, JSON.stringify(voiceCfg)); return true; } catch (e) { return false; }
@@ -1206,12 +1229,22 @@ function refreshVoices() {
   const sel = $('#voiceSel');
   sel.innerHTML = '';
   const pri = (v) => /^(ms|id)/i.test(v.lang) ? 0 : /^en/i.test(v.lang) ? 1 : 2;
-  [...voices].sort((a, b) => pri(a) - pri(b)).forEach(v => {
+  // Tapis ikut jenis suara; jika tiada padanan, buang suara yang jelas bertentangan
+  let list = [...voices];
+  if (voiceCfg.gender === 'male') {
+    const m = list.filter(v => MALE_RE.test(v.name));
+    list = m.length ? m : list.filter(v => !FEMALE_RE.test(v.name));
+  } else if (voiceCfg.gender === 'female') {
+    const f = list.filter(v => FEMALE_RE.test(v.name));
+    list = f.length ? f : list.filter(v => !MALE_RE.test(v.name));
+  }
+  if (!list.length) list = [...voices];
+  list.sort((a, b) => pri(a) - pri(b)).forEach(v => {
     const o = document.createElement('option');
     o.value = v.name; o.textContent = v.name + ' (' + v.lang + ')';
     sel.appendChild(o);
   });
-  if (voiceCfg.voice && voices.some(v => v.name === voiceCfg.voice)) sel.value = voiceCfg.voice;
+  if (voiceCfg.voice && [...sel.options].some(o => o.value === voiceCfg.voice)) sel.value = voiceCfg.voice;
 }
 function updateVoiceNote() {
   const has = !!voiceCfg.audio;
@@ -1219,42 +1252,95 @@ function updateVoiceNote() {
   $('#voiceNote').textContent = has
     ? 'Rakaman aktif: ' + voiceCfg.audioName + '. Rakaman ini dimainkan menggantikan suara komputer.'
     : ('speechSynthesis' in window
-        ? 'Teks yang ditaip akan dibaca dengan suara peranti. Untuk suara sendiri, rakam diri anda membaca teks itu lalu pilih "Guna Rakaman Sendiri".'
+        ? 'Browser tidak memberitahu jantina suara: pilihan Lelaki menapis suara berdasarkan nama dan merendahkan nada. Jika masih kedengaran perempuan, pilih suara lain atau turunkan NADA. Untuk suara sendiri, rakam diri anda membaca teks itu lalu pilih "Guna Rakaman Sendiri".'
         : 'Browser ini tidak menyokong suara pembacaan. Anda boleh guna rakaman sendiri.');
 }
+let speechKeep = null, speechUnlocked = false;
 function stopSpeech() {
+  clearInterval(speechKeep); speechKeep = null;
   try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {}
   if (currentAudio) { currentAudio.pause(); currentAudio = null; }
 }
+// iOS/Android hanya benarkan suara jika pernah dicetuskan oleh sentuhan pengguna:
+// "buka kunci" sekali dengan ucapan senyap pada sentuhan pertama.
+function unlockSpeech() {
+  if (speechUnlocked || !('speechSynthesis' in window)) return;
+  speechUnlocked = true;
+  try {
+    const u = new SpeechSynthesisUtterance(' ');
+    u.volume = 0;
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+['pointerdown', 'touchstart', 'keydown'].forEach(ev =>
+  document.addEventListener(ev, unlockSpeech, { once: true, passive: true }));
+// Pecah teks panjang kepada potongan pendek (browser sering memotong ucapan yang terlalu panjang)
+function chunkText(t) {
+  const parts = t.replace(/\s+/g, ' ').match(/[^.!?;]+[.!?;]*/g) || [t];
+  const out = [];
+  parts.forEach(p => {
+    p = p.trim();
+    while (p.length > 180) {
+      let i = p.lastIndexOf(' ', 180);
+      if (i < 60) i = 180;
+      out.push(p.slice(0, i));
+      p = p.slice(i).trim();
+    }
+    if (p) out.push(p);
+  });
+  return out;
+}
 function speakTTS(text) {
   if (!text || !('speechSynthesis' in window)) return;
-  const u = new SpeechSynthesisUtterance(text);
+  if (!voices.length) refreshVoices();   // senarai suara kadang lambat dimuat di HP
   const v = voices.find(x => x.name === $('#voiceSel').value);
-  if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = 'ms-MY'; }
-  u.rate = parseFloat($('#voiceRate').value) || 0.95;
-  u.pitch = parseFloat($('#voicePitch').value) || 1;
-  speechSynthesis.speak(u);
+  const rate = parseFloat($('#voiceRate').value) || 0.95;
+  const pitch = parseFloat($('#voicePitch').value) || 1;
+  const parts = chunkText(text);
+  parts.forEach((part, i) => {
+    const u = new SpeechSynthesisUtterance(part);
+    if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = 'ms-MY'; }
+    u.rate = rate; u.pitch = pitch; u.volume = 1;
+    if (i === parts.length - 1) u.onend = u.onerror = () => { clearInterval(speechKeep); speechKeep = null; };
+    speechSynthesis.speak(u); // diantri dan dibaca berurutan
+  });
+  // Chrome desktop berhenti sendiri selepas ~15 saat: pause/resume berkala menjaga ucapan panjang
+  clearInterval(speechKeep);
+  speechKeep = setInterval(() => {
+    if (!speechSynthesis.speaking) { clearInterval(speechKeep); speechKeep = null; return; }
+    speechSynthesis.pause(); speechSynthesis.resume();
+  }, 10000);
 }
 // Baca teks: utamakan rakaman sendiri jika ada, jika tidak guna suara peranti
 function speakLabel(text) {
   stopSpeech();
-  if (muted) return;
+  if (muted || !text) return;
   if (voiceCfg.audio) {
     const a = new Audio(voiceCfg.audio);
     currentAudio = a;
     a.play().catch(() => speakTTS(text));
     return;
   }
-  speakTTS(text);
+  // cancel() lalu speak() serta-merta kadang diabaikan; beri jeda singkat
+  setTimeout(() => speakTTS(text), 120);
 }
 function initVoice() {
   loadVoiceCfg();
   $('#voiceRate').value = voiceCfg.rate;
   $('#voicePitch').value = voiceCfg.pitch;
+  $('#voiceGender').value = voiceCfg.gender;
   refreshVoices();
   if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = refreshVoices;
   updateVoiceNote();
 
+  $('#voiceGender').addEventListener('change', () => {
+    voiceCfg.gender = $('#voiceGender').value;
+    voiceCfg.pitch = PITCH_PRESET[voiceCfg.gender];   // nada lelaki rendah, perempuan lebih tinggi
+    voiceCfg.voice = '';
+    $('#voicePitch').value = voiceCfg.pitch;
+    saveVoiceCfg();
+    refreshVoices();
+  });
   $('#voiceSel').addEventListener('change', () => { voiceCfg.voice = $('#voiceSel').value; saveVoiceCfg(); });
   $('#voiceRate').addEventListener('change', () => { voiceCfg.rate = parseFloat($('#voiceRate').value); saveVoiceCfg(); });
   $('#voicePitch').addEventListener('change', () => { voiceCfg.pitch = parseFloat($('#voicePitch').value); saveVoiceCfg(); });
@@ -1295,11 +1381,15 @@ function showResult(granted, conf, dist) {
   t.textContent = title; t.dataset.text = title;
   $('#resRing').textContent = granted ? '✓' : '✗';
   // Saat GRANTED tampilkan teks/nama yang didaftarkan bersama foto
-  $('#resName').textContent = granted ? loadLabel() : '';
+  const shownLabel = granted ? loadLabel() : '';
+  $('#resName').textContent = shownLabel;
+  $('#resName').classList.toggle('long', shownLabel.length > 80);
+  $('#resName').scrollTop = 0;
   $('#resSub').textContent = granted ? 'Identity Verified — Selamat Datang' : 'Wajah Tidak Cocok — Akses Ditolak';
   $('#resStats').textContent = 'CONFIDENCE: ' + conf.toFixed(1) + '%   •   DISTANCE: ' + dist.toFixed(3);
   $('#btnReset').className = 'btn big ' + (granted ? 'green' : 'red');
 
+  $('#btnSpeak').hidden = !(granted && shownLabel);
   resultEl.className = 'result show ' + (granted ? 'granted' : 'denied');
   const f = $('#flash');
   f.style.background = granted ? '#aaffd8' : '#ff5470';
@@ -1382,15 +1472,20 @@ $('#btnStart').addEventListener('click', boot);       // klik = gesture pengguna
 $('#btnRetry').addEventListener('click', boot);
 // Teks wajib diisi dulu, baru pemilih foto dibuka
 $('#btnReg').addEventListener('click', () => { if (!busy && requireLabel()) $('#fileFace').click(); });
-$('#regText').addEventListener('input', () => $('#nameField').classList.remove('error'));
+// Pembilang aksara (maks. 1000)
+function updateCount() { $('#txtCount').textContent = $('#regText').value.length + '/1000'; }
+$('#regText').addEventListener('input', () => { $('#nameField').classList.remove('error'); updateCount(); });
+updateCount();
 $('#fileFace').addEventListener('change', onPhotoSelected);
 $('#btnVer').addEventListener('click', onVerify);
 $('#btnReset').addEventListener('click', resetAll);
+$('#btnSpeak').addEventListener('click', () => speakLabel(loadLabel()));  // sentuhan pengguna = pasti dibenarkan browser
 $('#btnResetMain').addEventListener('click', resetAll);
 $('#btnDel').addEventListener('click', () => {
   if (!confirm('Hapus data wajah yang terdaftar?')) return;
   try { localStorage.removeItem(CONFIG.STORAGE_KEY); } catch (e) {}
   $('#regText').value = '';
+  updateCount();
   updateRegStatus();
   resetMeter();
   setMsg('Data wajah dihapus.', 'warn');
