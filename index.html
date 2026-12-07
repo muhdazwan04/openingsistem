@@ -958,6 +958,16 @@ function loadLabel() {
     return (d && d.label) || '';
   } catch (e) { return ''; }
 }
+// Selaraskan teks tersimpan dengan isi kotak teks (jika wajah sudah terdaftar), agar yang dibaca = yang tertulis
+function syncStoredLabel() {
+  try {
+    const d = JSON.parse(localStorage.getItem(CONFIG.STORAGE_KEY));
+    if (!d || !d.descriptor) return;
+    const t = $('#regText').value.trim();
+    if (!t) return;                       // teks wajib: jangan kosongkan data lama
+    if (d.label !== t) { d.label = t; localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify(d)); }
+  } catch (e) {}
+}
 // Validasi: teks wajib diisi. Mengembalikan teks, atau '' jika kosong (sambil menandai kolom merah)
 function requireLabel() {
   const input = $('#regText');
@@ -1322,9 +1332,9 @@ function speakTTS(text) {
       else { i++; tries = 0; setTimeout(next, 60); } // langkau, terus ke potongan berikutnya
     };
     u.onend = () => finish(true);
-    u.onerror = (e) => { if (e && (e.error === 'interrupted' || e.error === 'canceled')) { done = true; clearTimeout(wd); return; } finish(false); };
+    u.onerror = () => finish(false);   // jika sesi sudah diganti/dihentikan, finish() otomatis berhenti
     // Pengawas: jika onend tidak pernah datang (bug sebahagian HP), lanjut sendiri
-    const wd = setTimeout(() => { try { speechSynthesis.cancel(); } catch (e) {} finish(true); },
+    const wd = setTimeout(() => { finish(true); try { speechSynthesis.cancel(); } catch (e) {} },
       Math.max(6000, (part.length / 8) * 1000 / rate + 4000));
     try { speechSynthesis.speak(u); } catch (e) { finish(false); }
   };
@@ -1493,7 +1503,7 @@ $('#btnRetry').addEventListener('click', boot);
 $('#btnReg').addEventListener('click', () => { if (!busy && requireLabel()) $('#fileFace').click(); });
 // Pembilang aksara (maks. 1000)
 function updateCount() { $('#txtCount').textContent = $('#regText').value.length + '/1000'; }
-$('#regText').addEventListener('input', () => { $('#nameField').classList.remove('error'); updateCount(); });
+$('#regText').addEventListener('input', () => { $('#nameField').classList.remove('error'); updateCount(); syncStoredLabel(); });
 updateCount();
 $('#fileFace').addEventListener('change', onPhotoSelected);
 $('#btnVer').addEventListener('click', onVerify);
